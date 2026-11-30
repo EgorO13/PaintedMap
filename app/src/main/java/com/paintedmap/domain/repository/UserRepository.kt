@@ -11,6 +11,8 @@ interface UserRepository {
 
     suspend fun searchUsers(query: String, cursor: String? = null, ): LoadResult<UserPage>
 
+    suspend fun subscribe(followerId: Int, followingId: Int): LoadResult<Unit>
+
     suspend fun unsubscribe(followerId: Int, followingId: Int, ): LoadResult<Unit>
 
     suspend fun getUserRegions(userId: Int): LoadResult<Set<String>>

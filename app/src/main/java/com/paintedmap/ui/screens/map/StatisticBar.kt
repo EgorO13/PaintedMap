@@ -34,6 +34,7 @@ import kotlin.math.roundToInt
 fun StatisticsContent(
     now: Int,
     total: Int,
+    showAddButton: Boolean = true,
     modifier: Modifier = Modifier,
     onAction: (MapAction) -> Unit
 ) {
@@ -60,19 +61,21 @@ fun StatisticsContent(
                 modifier = Modifier.weight(5f)
             )
 
-            Box (
-                modifier = Modifier.weight(1f),
-            ) {
-                ActionButton(
-                    onClick = { onAction(MapAction.AddRegionButtonClicked) },
-                    icon = Icons.Default.Add,
-                    modifier = Modifier
-                        .padding(horizontal = Dimens.xs)
-                        .aspectRatio(1f),
-                    contentDescription = "Regions button",
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    iconColor = MaterialTheme.colorScheme.onSurface
-                )
+            if (showAddButton) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                ) {
+                    ActionButton(
+                        onClick = { onAction(MapAction.AddRegionButtonClicked) },
+                        icon = Icons.Default.Add,
+                        modifier = Modifier
+                            .padding(horizontal = Dimens.xs)
+                            .aspectRatio(1f),
+                        contentDescription = "Regions button",
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        iconColor = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
         }
 

@@ -2,6 +2,7 @@ package com.paintedmap.ui.screens.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.paintedmap.data.RussiaRegions
 import com.paintedmap.domain.model.LoadResult
 import com.paintedmap.domain.model.NetworkError
 import com.paintedmap.domain.model.User
@@ -25,24 +26,36 @@ import kotlinx.coroutines.launch
 @OptIn(FlowPreview::class)
 class ProfileViewModel(
     private val userId: Int,
+    private val currentUserId: Int = 1,
     private val userRepository: UserRepository,
 ) : ViewModel() {
+    private val isOwnProfile = userId == currentUserId
     private val searchQuery = MutableStateFlow("")
-    private val _uiState = MutableStateFlow(ProfileUiState(userId = userId))
+    private val _uiState = MutableStateFlow(
+        ProfileUiState(
+            userId = userId,
+            isOwnProfile = isOwnProfile
+        )
+    )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
     private var nextPageJob: Job? = null
     private var rateLimitJob: Job? = null
+    private var circuitJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            searchQuery
-                .debounce(300L)
-                .distinctUntilChanged()
-                .collectLatest { query ->
-                    loadInitialData(query)
-                }
+        if (isOwnProfile) {
+            viewModelScope.launch {
+                searchQuery
+                    .debounce(300L)
+                    .distinctUntilChanged()
+                    .collectLatest { query ->
+                        loadOwnProfileData(query)
+                    }
+            }
+        } else {
+            loadOtherUserProfileData()
         }
     }
 
@@ -55,24 +68,103 @@ class ProfileViewModel(
             ProfileAction.ShareClicked -> {
                 _uiState.update { it.copy(shareProfile = !it.shareProfile) }
             }
-            ProfileAction.RetryClicked -> {
+            ProfileAction.RetryClicked, ProfileAction.Refresh -> {
                 if (!_uiState.value.isRetryBlocked) {
-                    loadInitialData(searchQuery.value)
+                    if (isOwnProfile) loadOwnProfileData(searchQuery.value)
+                    else loadOtherUserProfileData()
                 }
             }
             ProfileAction.LoadNextPage -> {
-                loadNextPage()
+                if (isOwnProfile) loadNextPage()
             }
-            ProfileAction.Refresh -> {
-                if (!_uiState.value.isRetryBlocked) {
-                    loadInitialData(searchQuery.value)
+            ProfileAction.ToggleSubscriptionClicked -> {
+                if (!isOwnProfile && !_uiState.value.isSubscriptionLoading) {
+                    toggleSubscription()
+                }
+            }
+            is ProfileAction.CircuitRegionClicked -> {
+                circuitJob?.cancel()
+                circuitJob = viewModelScope.launch {
+                    _uiState.update { it.copy(circuitedRegion = action.region) }
+                    delay(3000L)
+                    _uiState.update { it.copy(circuitedRegion = null) }
                 }
             }
             is ProfileAction.AuthorClicked -> Unit
         }
     }
 
-    private fun loadInitialData(query: String) {
+    private fun toggleSubscription() {
+        val currentlySubscribed = _uiState.value.isSubscribed
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubscriptionLoading = true) }
+
+            val result = if (currentlySubscribed) {
+                userRepository.unsubscribe(followerId = currentUserId, followingId = userId)
+            } else {
+                userRepository.subscribe(followerId = currentUserId, followingId = userId)
+            }
+
+            when (result) {
+                is LoadResult.Success -> {
+                    val delta = if (currentlySubscribed) -1 else 1
+                    _uiState.update { state ->
+                        state.copy(
+                            isSubscribed = !currentlySubscribed,
+                            isSubscriptionLoading = false,
+                            userSubAmount = (state.userSubAmount + delta).coerceAtLeast(0)
+                        )
+                    }
+                }
+                is LoadResult.Failure -> {
+                    handleRateLimitIfNeeded(result.error)
+                    _uiState.update { it.copy(isSubscriptionLoading = false) }
+                }
+            }
+        }
+    }
+
+    private fun loadOtherUserProfileData() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            coroutineScope {
+                val userDeferred = async { userRepository.getUserById(userId) }
+                val regionsDeferred = async { userRepository.getUserRegions(userId) }
+                val mySubsDeferred = async { userRepository.getSubscriptions(currentUserId, cursor = null) }
+
+                val userResult = userDeferred.await()
+                val regionsResult = regionsDeferred.await()
+                val mySubsResult = mySubsDeferred.await()
+
+                val loadedUser = (userResult as? LoadResult.Success)?.value
+                val visitedSet = if (regionsResult is LoadResult.Success) {
+                    RussiaRegions.filter { it.id in regionsResult.value }.toSet()
+                } else {
+                    emptySet()
+                }
+                val subscribed = if (mySubsResult is LoadResult.Success) {
+                    mySubsResult.value.items.any { it.userId == userId }
+                } else {
+                    _uiState.value.isSubscribed
+                }
+
+                _uiState.update { state ->
+                    state.copy(
+                        userId = loadedUser?.userId ?: state.userId,
+                        userName = loadedUser?.userName ?: state.userName,
+                        userNickName = loadedUser?.userNickName ?: state.userNickName,
+                        userSubAmount = loadedUser?.userSubsCount ?: state.userSubAmount,
+                        userAuthorsAmount = loadedUser?.userAuthorsCount ?: state.userAuthorsAmount,
+                        userRegionsAmount = loadedUser?.userRegionsCount ?: visitedSet.size,
+                        visitedRegions = visitedSet,
+                        isSubscribed = subscribed
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadOwnProfileData(query: String) {
         loadJob?.cancel()
         nextPageJob?.cancel()
 

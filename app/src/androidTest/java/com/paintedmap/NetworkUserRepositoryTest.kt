@@ -270,7 +270,6 @@ class NetworkUserRepositoryTest {
         val deferred = async(Dispatchers.IO) {
             repository.getUserById(1)
         }
-//        delay(50)
         val recorded = server.takeRequest(1, TimeUnit.SECONDS)
         assertNotNull(recorded)
 

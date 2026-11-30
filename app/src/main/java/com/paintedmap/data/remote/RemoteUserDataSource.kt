@@ -31,6 +31,13 @@ class RemoteUserDataSource(
         api.searchUsers(query = query, cursor = cursor)
     }
 
+    suspend fun subscribe(followerId: Int, followingId: Int) {
+        val response = api.subscribe(followerId = followerId, followingId = followingId)
+        if (!response.status.isSuccess()) {
+            httpFailure(response)
+        }
+    }
+
     suspend fun unsubscribe(followerId: Int, followingId: Int) {
         val response = api.unsubscribe(followerId = followerId, followingId = followingId)
         if (!response.status.isSuccess()) {

@@ -152,6 +152,16 @@ class LocalMockServer {
                     return MockResponse().setResponseCode(204)
                 }
 
+                if (path.matches(Regex("^/users/\\d+/subscriptions/\\d+$")) && request.method == "POST") {
+                    val parts = path.split("/")
+                    val followerId = parts.getOrNull(2)?.toIntOrNull()
+                    val followingId = parts.getOrNull(4)?.toIntOrNull()
+                    if (followerId != null && followingId != null) {
+                        users.find { it.id == followerId }?.following?.add(followingId)
+                    }
+                    return MockResponse().setResponseCode(204)
+                }
+
                 if (path.matches(Regex("^/users/\\d+/regions$")) && request.method == "GET") {
                     val userId = path.removePrefix("/users/").substringBefore("/").toIntOrNull()
                     val user = users.find { it.id == userId }

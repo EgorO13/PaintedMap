@@ -36,6 +36,13 @@ class NetworkUserRepository(
         remote.searchUsers(query, cursor).toDomain()
     }
 
+    override suspend fun subscribe(
+        followerId: Int,
+        followingId: Int,
+    ): LoadResult<Unit> = safeCall {
+        remote.subscribe(followerId, followingId)
+    }
+
     override suspend fun unsubscribe(
         followerId: Int,
         followingId: Int,

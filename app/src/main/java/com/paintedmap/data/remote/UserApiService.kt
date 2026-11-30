@@ -22,6 +22,9 @@ class UserApiService(private val client: HttpClient) {
             parameter("cursor", cursor)
             parameter("limit", limit)
         }
+
+    suspend fun subscribe(followerId: Int, followingId: Int): HttpResponse =
+        client.post("users/$followerId/subscriptions/$followingId")
     suspend fun unsubscribe(followerId: Int, followingId: Int, ): HttpResponse =
         client.delete("users/$followerId/subscriptions/$followingId")
 

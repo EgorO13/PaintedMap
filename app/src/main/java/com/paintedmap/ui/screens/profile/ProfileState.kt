@@ -1,5 +1,6 @@
 package com.paintedmap.ui.screens.profile
 
+import com.paintedmap.data.RegionEntry
 import com.paintedmap.domain.model.NetworkError
 
 sealed interface AuthorsListState {
@@ -20,6 +21,7 @@ sealed interface AuthorsListState {
 
 data class ProfileUiState(
     val userId: Int = 0,
+    val isOwnProfile: Boolean = true,
     val shareProfile: Boolean = false,
     val userName: String = "",
     val userNickName: String = "",
@@ -27,8 +29,14 @@ data class ProfileUiState(
     val userSubAmount: Int = 0,
     val userAuthorsAmount: Int = 0,
     val userRegionsAmount: Int = 0,
+
     val authorsState: AuthorsListState = AuthorsListState.Loading,
     val isRetryBlocked: Boolean = false,
+
+    val isSubscribed: Boolean = false,
+    val isSubscriptionLoading: Boolean = false,
+    val visitedRegions: Set<RegionEntry> = emptySet(),
+    val circuitedRegion: RegionEntry? = null,
 )
 
 data class ProfileAuthorUiState(
@@ -44,4 +52,7 @@ sealed interface ProfileAction {
     data object RetryClicked : ProfileAction
     data object LoadNextPage : ProfileAction
     data object Refresh : ProfileAction
+
+    data object ToggleSubscriptionClicked : ProfileAction
+    data class CircuitRegionClicked(val region: RegionEntry) : ProfileAction
 }
