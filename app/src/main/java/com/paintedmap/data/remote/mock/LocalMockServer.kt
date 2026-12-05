@@ -48,7 +48,7 @@ class LocalMockServer {
     )
 
     private val users = listOf(
-        SeedUser(1, "test", "Test_User", (2..21).toMutableSet(), mutableSetOf("77", "78", "50")),
+        SeedUser(1, "test", "Test_User", (2..21).toMutableSet(), mutableSetOf("11", "14", "24", "29", "08")),
         SeedUser(2, "columbus", "Chris_Columbus", ((3..22)).toMutableSet(), mutableSetOf("39", "78")),
         SeedUser(3, "polo", "Marco_Polo", ((4..23)).toMutableSet(), mutableSetOf("16", "30", "08")),
         SeedUser(4, "magellan", "Ferd_Magellan", ((5..24)).toMutableSet(), mutableSetOf("65", "41")),

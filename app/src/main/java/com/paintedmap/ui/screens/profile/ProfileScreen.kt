@@ -52,6 +52,7 @@ fun ProfileScreenContainer(
     currentUserId: Int = 1,
     innerPadding: PaddingValues,
     userRepository: UserRepository,
+    settingsRepository: com.paintedmap.domain.repository.SettingsRepository,
     onAuthorNavigate: (Int) -> Unit
 ) {
     val viewModel: ProfileViewModel = viewModel(
@@ -61,7 +62,8 @@ fun ProfileScreenContainer(
                 ProfileViewModel(
                     userId = userId,
                     currentUserId = currentUserId,
-                    userRepository = userRepository
+                    userRepository = userRepository,
+                    settingsRepository = settingsRepository
                 )
             }
         }
@@ -315,7 +317,9 @@ private fun OtherUserProfileContent(
                 .fillMaxWidth()
                 .weight(1f),
             visitedRegions = state.visitedRegions,
-            circuitedRegion = state.circuitedRegion
+            circuitedRegion = state.circuitedRegion,
+            fillColor = state.fillColor,
+            circuitColor = state.circuitColor
         )
 
         Spacer(modifier = Modifier.height(Dimens.sm))
@@ -347,93 +351,5 @@ private fun OtherUserProfileContent(
                 )
             }
         }
-
-//        Spacer(modifier = Modifier.height(Dimens.sm))
-//
-//        GlassPanel(
-//            modifier = Modifier
-//                .fillMaxWidth()
-//                .height(140.dp),
-//            shape = MaterialTheme.shapes.medium,
-//        ) {
-//            if (state.visitedRegions.isEmpty()) {
-//                Box(
-//                    modifier = Modifier
-//                        .fillMaxSize()
-//                        .padding(Dimens.sm),
-//                    contentAlignment = Alignment.Center
-//                ) {
-//                    Text(
-//                        text = "Посещённых регионов пока нет",
-//                        style = MaterialTheme.typography.bodyMedium,
-//                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-//                        textAlign = TextAlign.Center
-//                    )
-//                }
-//            } else {
-//                val sortedRegions = remember(state.visitedRegions) {
-//                    state.visitedRegions.sortedBy { it.id }
-//                }
-//                LazyColumn(
-//                    modifier = Modifier
-//                        .fillMaxSize()
-//                        .padding(vertical = Dimens.sm),
-//                    horizontalAlignment = Alignment.CenterHorizontally,
-//                    verticalArrangement = Arrangement.spacedBy(Dimens.xs)
-//                ) {
-//                    items(sortedRegions, key = { it.id }) { region ->
-//                        GlassPanel(
-//                            modifier = Modifier
-//                                .fillMaxWidth()
-//                                .height(Dimens.regionsHeight)
-//                                .padding(horizontal = Dimens.sm)
-//                                .clickable {
-//                                    onAction(ProfileAction.CircuitRegionClicked(region))
-//                                },
-//                            shape = MaterialTheme.shapes.medium,
-//                            color = lerp(
-//                                MaterialTheme.colorScheme.surface,
-//                                MaterialTheme.colorScheme.surface.copy(alpha = 0.1f),
-//                                0.5f
-//                            )
-//                        ) {
-//                            androidx.compose.foundation.layout.Row(
-//                                modifier = Modifier
-//                                    .fillMaxSize()
-//                                    .padding(horizontal = Dimens.sm),
-//                                verticalAlignment = Alignment.CenterVertically
-//                            ) {
-//                                androidx.compose.foundation.text.BasicText(
-//                                    text = region.id,
-//                                    modifier = Modifier.weight(0.2f),
-//                                    style = MaterialTheme.typography.bodyLarge.copy(
-//                                        color = MaterialTheme.colorScheme.onSurface
-//                                    ),
-//                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-//                                        minFontSize = 4.sp,
-//                                        maxFontSize = 28.sp
-//                                    ),
-//                                    maxLines = 1,
-//                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-//                                )
-//                                androidx.compose.foundation.text.BasicText(
-//                                    text = region.name,
-//                                    modifier = Modifier.weight(0.8f),
-//                                    style = MaterialTheme.typography.bodyLarge.copy(
-//                                        color = MaterialTheme.colorScheme.onSurface
-//                                    ),
-//                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-//                                        minFontSize = 4.sp,
-//                                        maxFontSize = 28.sp
-//                                    ),
-//                                    maxLines = 3,
-//                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-//                                )
-//                            }
-//                        }
-//                    }
-//                }
-//            }
-//        }
     }
 }

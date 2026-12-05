@@ -5,19 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.paintedmap.data.RussiaRegions
 import com.paintedmap.domain.model.LoadResult
 import com.paintedmap.domain.model.NetworkError
-import com.paintedmap.domain.model.User
-import com.paintedmap.domain.model.UserPage
 import com.paintedmap.domain.model.userMessage
 import com.paintedmap.domain.repository.UserRepository
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
@@ -28,6 +25,7 @@ class ProfileViewModel(
     private val userId: Int,
     private val currentUserId: Int = 1,
     private val userRepository: UserRepository,
+    private val settingsRepository: com.paintedmap.domain.repository.SettingsRepository,
 ) : ViewModel() {
     private val isOwnProfile = userId == currentUserId
     private val searchQuery = MutableStateFlow("")
@@ -39,23 +37,158 @@ class ProfileViewModel(
     )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
-    private var loadJob: Job? = null
-    private var nextPageJob: Job? = null
+    private var refreshJob: Job? = null
+    private var searchJob: Job? = null
     private var rateLimitJob: Job? = null
     private var circuitJob: Job? = null
 
     init {
+        observeLocalCache()
+        refreshData(force = false)
+
         if (isOwnProfile) {
             viewModelScope.launch {
                 searchQuery
                     .debounce(300L)
                     .distinctUntilChanged()
                     .collectLatest { query ->
-                        loadOwnProfileData(query)
+                        if (query.isNotBlank()) {
+                            performSearch(query)
+                        }
                     }
             }
+        }
+    }
+
+    private fun observeLocalCache() {
+        if (isOwnProfile) {
+            viewModelScope.launch {
+                combine(
+                    userRepository.observeUser(userId),
+                    userRepository.observeSubscriptions(userId),
+                    searchQuery
+                ) { cachedUser, cachedSubs, query ->
+                    Triple(cachedUser, cachedSubs, query)
+                }.collect { (cachedUser, cachedSubs, query) ->
+                    val user = cachedUser.data
+                    _uiState.update { state ->
+                        val updatedAuthors = if (query.isBlank()) {
+                            val list = cachedSubs.data.map {
+                                ProfileAuthorUiState(it.userId, it.userName, it.userNickName)
+                            }
+                            if (list.isEmpty() && state.authorsState is AuthorsListState.Loading) {
+                                state.authorsState
+                            } else if (list.isEmpty()) {
+                                AuthorsListState.Empty
+                            } else {
+                                AuthorsListState.Content(list = list)
+                            }
+                        } else {
+                            state.authorsState
+                        }
+
+                        state.copy(
+                            userId = user?.userId ?: state.userId,
+                            userName = user?.userName ?: state.userName,
+                            userNickName = user?.userNickName ?: state.userNickName,
+                            userSubAmount = user?.userSubsCount ?: state.userSubAmount,
+                            userAuthorsAmount = user?.userAuthorsCount ?: state.userAuthorsAmount,
+                            userRegionsAmount = user?.userRegionsCount ?: state.userRegionsAmount,
+                            authorsState = updatedAuthors
+                        )
+                    }
+                }
+            }
         } else {
-            loadOtherUserProfileData()
+            viewModelScope.launch {
+                combine(
+                    userRepository.observeUser(userId),
+                    userRepository.observeUserRegions(userId),
+                    userRepository.observeIsSubscribed(currentUserId, userId),
+                    settingsRepository.settings
+                ) { cachedUser, cachedRegions, subscribed, appSettings ->
+                    val user = cachedUser.data
+                    val visitedSet = RussiaRegions.filter { it.id in cachedRegions.data }.toSet()
+                    _uiState.value.copy(
+                        userId = user?.userId ?: _uiState.value.userId,
+                        userName = user?.userName ?: _uiState.value.userName,
+                        userNickName = user?.userNickName ?: _uiState.value.userNickName,
+                        userSubAmount = user?.userSubsCount ?: _uiState.value.userSubAmount,
+                        userAuthorsAmount = user?.userAuthorsCount ?: _uiState.value.userAuthorsAmount,
+                        userRegionsAmount = user?.userRegionsCount ?: visitedSet.size,
+                        visitedRegions = visitedSet,
+                        isSubscribed = subscribed,
+                        fillColor = androidx.compose.ui.graphics.Color(appSettings.mapFillColorArgb),
+                        circuitColor = androidx.compose.ui.graphics.Color(appSettings.mapCircuitColorArgb)
+                    )
+                }.collect { newState ->
+                    _uiState.value = newState
+                }
+            }
+        }
+    }
+
+    private fun refreshData(force: Boolean) {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            userRepository.syncPendingOperations()
+            val userRes = userRepository.refreshUser(userId, force = force)
+            if (isOwnProfile) {
+                val subsRes = userRepository.refreshSubscriptions(userId, force = force)
+                if (userRes is LoadResult.Failure && subsRes is LoadResult.Failure) {
+                    handleRateLimitIfNeeded(userRes.error)
+                    if (_uiState.value.authorsState is AuthorsListState.Loading) {
+                        _uiState.update {
+                            it.copy(
+                                authorsState = AuthorsListState.Error(
+                                    error = userRes.error,
+                                    message = userRes.error.userMessage()
+                                )
+                            )
+                        }
+                    }
+                }
+            } else {
+                userRepository.refreshUserRegions(userId, force = force)
+                userRepository.refreshSubscriptions(currentUserId, force = false)
+            }
+        }
+    }
+
+    private fun performSearch(query: String) {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            _uiState.update { it.copy(authorsState = AuthorsListState.Loading) }
+            when (val result = userRepository.searchUsers(query = query, cursor = null)) {
+                is LoadResult.Success -> {
+                    val mapped = result.value.items
+                        .filter { it.userId != userId }
+                        .map { ProfileAuthorUiState(it.userId, it.userName, it.userNickName) }
+                    _uiState.update {
+                        it.copy(
+                            authorsState = if (mapped.isEmpty()) {
+                                AuthorsListState.EmptySearch
+                            } else {
+                                AuthorsListState.Content(
+                                    list = mapped,
+                                    nextCursor = result.value.nextCursor
+                                )
+                            }
+                        )
+                    }
+                }
+                is LoadResult.Failure -> {
+                    handleRateLimitIfNeeded(result.error)
+                    _uiState.update {
+                        it.copy(
+                            authorsState = AuthorsListState.Error(
+                                error = result.error,
+                                message = result.error.userMessage()
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -70,12 +203,12 @@ class ProfileViewModel(
             }
             ProfileAction.RetryClicked, ProfileAction.Refresh -> {
                 if (!_uiState.value.isRetryBlocked) {
-                    if (isOwnProfile) loadOwnProfileData(searchQuery.value)
-                    else loadOtherUserProfileData()
+                    if (isOwnProfile && searchQuery.value.isNotBlank()) {
+                        performSearch(searchQuery.value)
+                    } else {
+                        refreshData(force = action is ProfileAction.RetryClicked)
+                    }
                 }
-            }
-            ProfileAction.LoadNextPage -> {
-                if (isOwnProfile) loadNextPage()
             }
             ProfileAction.ToggleSubscriptionClicked -> {
                 if (!isOwnProfile && !_uiState.value.isSubscriptionLoading) {
@@ -90,6 +223,7 @@ class ProfileViewModel(
                     _uiState.update { it.copy(circuitedRegion = null) }
                 }
             }
+            ProfileAction.LoadNextPage,
             is ProfileAction.AuthorClicked -> Unit
         }
     }
@@ -98,202 +232,15 @@ class ProfileViewModel(
         val currentlySubscribed = _uiState.value.isSubscribed
         viewModelScope.launch {
             _uiState.update { it.copy(isSubscriptionLoading = true) }
-
             val result = if (currentlySubscribed) {
                 userRepository.unsubscribe(followerId = currentUserId, followingId = userId)
             } else {
                 userRepository.subscribe(followerId = currentUserId, followingId = userId)
             }
-
-            when (result) {
-                is LoadResult.Success -> {
-                    val delta = if (currentlySubscribed) -1 else 1
-                    _uiState.update { state ->
-                        state.copy(
-                            isSubscribed = !currentlySubscribed,
-                            isSubscriptionLoading = false,
-                            userSubAmount = (state.userSubAmount + delta).coerceAtLeast(0)
-                        )
-                    }
-                }
-                is LoadResult.Failure -> {
-                    handleRateLimitIfNeeded(result.error)
-                    _uiState.update { it.copy(isSubscriptionLoading = false) }
-                }
+            if (result is LoadResult.Failure) {
+                handleRateLimitIfNeeded(result.error)
             }
-        }
-    }
-
-    private fun loadOtherUserProfileData() {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            coroutineScope {
-                val userDeferred = async { userRepository.getUserById(userId) }
-                val regionsDeferred = async { userRepository.getUserRegions(userId) }
-                val mySubsDeferred = async { userRepository.getSubscriptions(currentUserId, cursor = null) }
-
-                val userResult = userDeferred.await()
-                val regionsResult = regionsDeferred.await()
-                val mySubsResult = mySubsDeferred.await()
-
-                val loadedUser = (userResult as? LoadResult.Success)?.value
-                val visitedSet = if (regionsResult is LoadResult.Success) {
-                    RussiaRegions.filter { it.id in regionsResult.value }.toSet()
-                } else {
-                    emptySet()
-                }
-                val subscribed = if (mySubsResult is LoadResult.Success) {
-                    mySubsResult.value.items.any { it.userId == userId }
-                } else {
-                    _uiState.value.isSubscribed
-                }
-
-                _uiState.update { state ->
-                    state.copy(
-                        userId = loadedUser?.userId ?: state.userId,
-                        userName = loadedUser?.userName ?: state.userName,
-                        userNickName = loadedUser?.userNickName ?: state.userNickName,
-                        userSubAmount = loadedUser?.userSubsCount ?: state.userSubAmount,
-                        userAuthorsAmount = loadedUser?.userAuthorsCount ?: state.userAuthorsAmount,
-                        userRegionsAmount = loadedUser?.userRegionsCount ?: visitedSet.size,
-                        visitedRegions = visitedSet,
-                        isSubscribed = subscribed
-                    )
-                }
-            }
-        }
-    }
-
-    private fun loadOwnProfileData(query: String) {
-        loadJob?.cancel()
-        nextPageJob?.cancel()
-
-        loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(authorsState = AuthorsListState.Loading) }
-            coroutineScope {
-                val userDeferred = async { userRepository.getUserById(userId) }
-                val listDeferred = async {
-                    if (query.isBlank()) {
-                        userRepository.getSubscriptions(userId = userId, cursor = null)
-                    } else {
-                        userRepository.searchUsers(query = query, cursor = null)
-                    }
-                }
-
-                val userResult = userDeferred.await()
-                val listResult = listDeferred.await()
-
-                val loadedUser: User? = when (userResult) {
-                    is LoadResult.Success -> userResult.value
-                    is LoadResult.Failure -> null
-                }
-
-                if (userResult is LoadResult.Failure && listResult is LoadResult.Failure) {
-                    handleRateLimitIfNeeded(userResult.error)
-                    _uiState.update {
-                        it.copy(
-                            authorsState = AuthorsListState.Error(
-                                error = userResult.error,
-                                message = userResult.error.userMessage()
-                            )
-                        )
-                    }
-                    return@coroutineScope
-                }
-
-                val newAuthorsState = when (listResult) {
-                    is LoadResult.Success -> mapPageToState(listResult.value, query)
-                    is LoadResult.Failure -> {
-                        handleRateLimitIfNeeded(listResult.error)
-                        AuthorsListState.Error(
-                            error = listResult.error,
-                            message = listResult.error.userMessage()
-                        )
-                    }
-                }
-
-                _uiState.update { state ->
-                    state.copy(
-                        userId = loadedUser?.userId ?: state.userId,
-                        userName = loadedUser?.userName ?: state.userName,
-                        userNickName = loadedUser?.userNickName ?: state.userNickName,
-                        userSubAmount = loadedUser?.userSubsCount ?: state.userSubAmount,
-                        userAuthorsAmount = loadedUser?.userAuthorsCount ?: state.userAuthorsAmount,
-                        userRegionsAmount = loadedUser?.userRegionsCount ?: state.userRegionsAmount,
-                        authorsState = newAuthorsState
-                    )
-                }
-            }
-        }
-    }
-
-    private fun loadNextPage() {
-        val currentAuthors = _uiState.value.authorsState as? AuthorsListState.Content ?: return
-        val cursor = currentAuthors.nextCursor ?: return
-        if (currentAuthors.isLoadingNextPage || _uiState.value.isRetryBlocked) return
-
-        nextPageJob?.cancel()
-        nextPageJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    authorsState = currentAuthors.copy(
-                        isLoadingNextPage = true,
-                        paginationError = null
-                    )
-                )
-            }
-
-            val query = searchQuery.value
-            val result = if (query.isBlank()) {
-                userRepository.getSubscriptions(userId = userId, cursor = cursor)
-            } else {
-                userRepository.searchUsers(query = query, cursor = cursor)
-            }
-
-            when (result) {
-                is LoadResult.Success -> {
-                    val newItems = result.value.items
-                        .filter { it.userId != userId }
-                        .map { ProfileAuthorUiState(it.userId, it.userName, it.userNickName) }
-
-                    _uiState.update {
-                        it.copy(
-                            authorsState = currentAuthors.copy(
-                                list = currentAuthors.list + newItems,
-                                nextCursor = result.value.nextCursor,
-                                isLoadingNextPage = false,
-                                paginationError = null
-                            )
-                        )
-                    }
-                }
-                is LoadResult.Failure -> {
-                    handleRateLimitIfNeeded(result.error)
-                    _uiState.update {
-                        it.copy(
-                            authorsState = currentAuthors.copy(
-                                isLoadingNextPage = false,
-                                paginationError = result.error
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun mapPageToState(page: UserPage, query: String): AuthorsListState {
-        val mapped = page.items
-            .filter { it.userId != userId }
-            .map { ProfileAuthorUiState(it.userId, it.userName, it.userNickName) }
-
-        return when {
-            mapped.isEmpty() && query.isBlank() -> AuthorsListState.Empty
-            mapped.isEmpty() && query.isNotBlank() -> AuthorsListState.EmptySearch
-            else -> AuthorsListState.Content(
-                list = mapped,
-                nextCursor = page.nextCursor
-            )
+            _uiState.update { it.copy(isSubscriptionLoading = false) }
         }
     }
 

@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -21,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -33,19 +36,26 @@ import androidx.navigation3.runtime.deeplink.withBackStack
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.room.Room
+import com.paintedmap.data.datastore.SettingsDataStore
+import com.paintedmap.data.datastore.settingsDataStore
+import com.paintedmap.data.local.AppDatabase
+import com.paintedmap.data.local.MIGRATION_1_2
 import com.paintedmap.data.remote.RemoteUserDataSource
 import com.paintedmap.data.remote.UserApiService
 import com.paintedmap.data.remote.mock.LocalMockServer
-import com.paintedmap.data.remote.mock.MockServerMode
 import com.paintedmap.data.remote.network.NowTokenProvider
 import com.paintedmap.data.remote.network.createHttpClient
-import com.paintedmap.data.repository.NetworkUserRepository
+import com.paintedmap.data.repository.UserRepo
+import com.paintedmap.domain.model.AppSettings
+import com.paintedmap.domain.model.AppThemeMode
+import com.paintedmap.domain.repository.SettingsRepository
 import com.paintedmap.domain.repository.UserRepository
 import com.paintedmap.ui.components.NavigationContent
 import com.paintedmap.ui.screens.ErrorScreen
-import com.paintedmap.ui.screens.SettingsScreen
 import com.paintedmap.ui.screens.map.MapScreenContainer
 import com.paintedmap.ui.screens.profile.ProfileScreenContainer
+import com.paintedmap.ui.screens.settings.SettingsScreenContainer
 import com.paintedmap.ui.theme.PaintedMapTheme
 import io.ktor.http.Url
 import kotlinx.coroutines.CoroutineScope
@@ -74,7 +84,20 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            PaintedMapTheme {
+            val context = LocalContext.current.applicationContext
+            val settingsRepository: SettingsRepository = remember {
+                SettingsDataStore(context.settingsDataStore)
+            }
+            val appSettings by settingsRepository.settings.collectAsStateWithLifecycle(
+                initialValue = AppSettings()
+            )
+            val isDark = when (appSettings.themeMode) {
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+
+            PaintedMapTheme(darkTheme = isDark) {
                 val backStack = rememberNavBackStack(*initialStack.toTypedArray())
 
                 LaunchedEffect(intent) {
@@ -86,7 +109,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                PaintedMapApp(backStack = backStack)
+                PaintedMapApp(
+                    backStack = backStack,
+                    settingsRepository = settingsRepository
+                )
             }
         }
     }
@@ -136,11 +162,22 @@ class InsetsPaddingDecorator : NavEntryDecorator<NavKey>(
 
 @Composable
 private fun PaintedMapApp(
-    backStack: NavBackStack<NavKey>
+    backStack: NavBackStack<NavKey>,
+    settingsRepository: SettingsRepository
 ) {
-    val mockServer = remember { LocalMockServer()/*.apply { mode = MockServerMode.CYCLE_ERRORS }*/ }
+    val context = LocalContext.current.applicationContext
+    val database = remember {
+        Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            "painted_map.db"
+        )
+            .addMigrations(MIGRATION_1_2)
+            .build()
+    }
 
-    // следим за жизнью экрана, что бы при смерти в корутине остановить сервер
+    val mockServer = remember { LocalMockServer() }
+
     DisposableEffect(mockServer) {
         onDispose {
             CoroutineScope(Dispatchers.IO).launch {
@@ -161,7 +198,6 @@ private fun PaintedMapApp(
         return
     }
 
-    // запомнили репозиторий. обновим только при смене url
     val userRepository: UserRepository = remember(baseUrl) {
         val tokenProvider = NowTokenProvider("token")
         val httpClient = createHttpClient(
@@ -170,7 +206,12 @@ private fun PaintedMapApp(
         )
         val apiService = UserApiService(httpClient)
         val remoteDataSource = RemoteUserDataSource(apiService)
-        NetworkUserRepository(remoteDataSource)
+        UserRepo(
+            database = database,
+            dao = database.userDao(),
+            remote = remoteDataSource,
+            settings = settingsRepository
+        )
     }
 
     val currentKey = backStack.lastOrNull() ?: ScreenKey.Map
@@ -238,7 +279,8 @@ private fun PaintedMapApp(
                     is ScreenKey.Map -> NavEntry(key) {
                         MapScreenContainer(
                             innerPadding = innerPadding,
-                            userRepository = userRepository
+                            userRepository = userRepository,
+                            settingsRepository = settingsRepository
                         )
                     }
 
@@ -247,6 +289,7 @@ private fun PaintedMapApp(
                             userId = key.userId,
                             innerPadding = innerPadding,
                             userRepository = userRepository,
+                            settingsRepository = settingsRepository,
                             onAuthorNavigate = { selectedAuthorId ->
                                 backStack.add(ScreenKey.Profile(userId = selectedAuthorId))
                                 savedProfileIds.add(selectedAuthorId)
@@ -255,7 +298,17 @@ private fun PaintedMapApp(
                     }
 
                     is ScreenKey.Settings -> NavEntry(key) {
-                        SettingsScreen()
+                        SettingsScreenContainer(
+                            innerPadding = innerPadding,
+                            settingsRepository = settingsRepository,
+                            userRepository = userRepository,
+                            onLogout = {
+                                savedProfileIds.clear()
+                                savedProfileIds.add(1)
+                                backStack.clear()
+                                backStack.add(ScreenKey.Map)
+                            }
+                        )
                     }
 
                     is ScreenKey.Error -> NavEntry(key) {

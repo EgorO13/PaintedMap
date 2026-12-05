@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.paintedmap.data.RussiaMap
+import com.paintedmap.domain.repository.SettingsRepository
 import com.paintedmap.domain.repository.UserRepository
 import com.paintedmap.ui.components.AddRegionBar
 import com.paintedmap.ui.components.AddRegionDialog
@@ -34,12 +35,16 @@ import com.paintedmap.ui.theme.Dimens
 @Composable
 fun MapScreenContainer(
     innerPadding: PaddingValues,
-    userRepository: UserRepository
+    userRepository: UserRepository,
+    settingsRepository: SettingsRepository
 ) {
     val viewModel: MapViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
-                MapViewModel(userRepository)
+                MapViewModel(
+                    userRepository = userRepository,
+                    settingsRepository = settingsRepository
+                )
             }
         }
     )
@@ -61,9 +66,14 @@ fun MapScreen(
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         RussiaMap(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.45f).padding(horizontal = Dimens.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.45f)
+                .padding(horizontal = Dimens.sm),
             visitedRegions = state.userRegionsSet,
-            circuitedRegion = state.selectedRegionForCircuit
+            circuitedRegion = state.selectedRegionForCircuit,
+            fillColor = state.fillColor,
+            circuitColor = state.circuitColor
         )
 
         Column(
@@ -83,7 +93,11 @@ fun MapScreen(
                 shape = MaterialTheme.shapes.medium,
             ) {
                 if (!state.showRegions) {
-                    StatisticsContent(now = state.userRegionsCount, total = state.allRegionsCount, onAction = onAction)
+                    StatisticsContent(
+                        now = state.userRegionsCount,
+                        total = state.allRegionsCount,
+                        onAction = onAction
+                    )
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Box(

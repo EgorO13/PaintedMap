@@ -61,8 +61,9 @@ private data class Region(
 fun RussiaMap(
     modifier: Modifier = Modifier,
     visitedRegions: Set<RegionEntry> = emptySet(),
-    color: Color = Color.Blue,
-    circuitedRegion: RegionEntry?
+    fillColor: Color = Color.Blue,
+    circuitColor: Color = Color.Red,
+    circuitedRegion: RegionEntry? = null
 ) {
     val context = LocalContext.current
     val regions = remember { loadRegions(context) }
@@ -81,7 +82,8 @@ fun RussiaMap(
             }
         },
         visitedIds = visitedNames,
-        visitedColor = color,
+        visitedColor = fillColor,
+        circuitedStrokeColor = circuitColor,
         globeLongitude = GLOBE_LON,
         globeLatitude = GLOBE_LAT,
         rotationDegrees = rotationDegrees,
@@ -89,13 +91,13 @@ fun RussiaMap(
     )
 }
 
-
 @Composable
 private fun RussiaGlobeMap(
     regions: List<Region>,
     modifier: Modifier,
     visitedIds: Set<String>,
     visitedColor: Color,
+    circuitedStrokeColor: Color,
     globeLongitude: Double,
     globeLatitude: Double,
     rotationDegrees: Float,
@@ -164,13 +166,12 @@ private fun RussiaGlobeMap(
                 val isVisited = visitedIds.contains(currentRegionName)
                 val isCircuited = currentRegionName == (circuitedRegion?.name?.lowercase()?.trim() ?: "")
 
-                val fillColor = if (isVisited) visitedColor else Color.LightGray
-                val circuitColor = if (isCircuited) Color.Red else Color.DarkGray
+                val regionFillColor = if (isVisited) visitedColor else Color.LightGray
+                val regionStrokeColor = if (isCircuited) circuitedStrokeColor else Color.DarkGray
                 val strokeWeight = if (isCircuited) 5f else 1f
 
-                drawPath(path = path, color = fillColor)
-                drawPath(path = path, color = circuitColor, style = Stroke(width = strokeWeight))
-
+                drawPath(path = path, color = regionFillColor)
+                drawPath(path = path, color = regionStrokeColor, style = Stroke(width = strokeWeight))
             }
         }
     }

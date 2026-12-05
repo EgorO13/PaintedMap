@@ -37,7 +37,9 @@ data class ProfileUiState(
     val isSubscriptionLoading: Boolean = false,
     val visitedRegions: Set<RegionEntry> = emptySet(),
     val circuitedRegion: RegionEntry? = null,
-)
+    val fillColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF1976D2),
+    val circuitColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+    )
 
 data class ProfileAuthorUiState(
     val id: Int,

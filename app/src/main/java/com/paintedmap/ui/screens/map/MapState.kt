@@ -1,5 +1,6 @@
 package com.paintedmap.ui.screens.map
 
+import androidx.compose.ui.graphics.Color
 import com.paintedmap.data.RegionEntry
 import com.paintedmap.data.RussiaRegions
 
@@ -10,14 +11,18 @@ sealed interface RegionsListState {
 
 data class MapUiState(
     val showRegions: Boolean = false,
-    val showAddRegionDialog: Boolean = false,
-    val selectedRegionForAdd: RegionEntry? = null,
     val selectedRegionForCircuit: RegionEntry? = null,
     val search: String = "",
     val regionsState: RegionsListState = RegionsListState.Content(RussiaRegions),
-    val userRegionsSet: Set<RegionEntry> = emptySet(),
     val userRegionsCount: Int = 0,
     val allRegionsCount: Int = RussiaRegions.size,
+    val userRegionsSet: Set<RegionEntry> = emptySet(),
+    val showAddRegionDialog: Boolean = false,
+    val selectedRegionForAdd: RegionEntry? = null,
+    val isStale: Boolean = false,
+    val isOffline: Boolean = false,
+    val fillColor: Color = Color(0xFF1976D2),
+    val circuitColor: Color = Color(0xFFD32F2F)
 )
 
 sealed interface MapAction {
