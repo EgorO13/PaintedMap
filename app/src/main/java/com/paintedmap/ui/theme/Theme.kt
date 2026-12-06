@@ -44,7 +44,7 @@ private val LightColorScheme = lightColorScheme(
     secondary = secondaryLight,
     onSecondary = onSecondaryLight,
 
-    tertiary = tertiaryLight,
+    tertiary = WhiteBlue,
 
     background = backgroundLight,
     onBackground = onBackgroundLight,

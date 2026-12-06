@@ -93,6 +93,12 @@ interface UserDao {
     @Query("SELECT * FROM visited_regions WHERE syncStatus != 'SYNCED'")
     suspend fun getPendingRegions(): List<VisitedRegionEntity>
 
+    @Query("SELECT regionId FROM visited_regions WHERE userId = :userId")
+    suspend fun getUserRegionIdsOnce(userId: Int): List<String>
+
+    @Query("SELECT u.* FROM users u INNER JOIN subscriptions s ON u.id = s.followingId WHERE s.followerId = :followerId AND s.syncStatus != 'PENDING_DELETE'")
+    suspend fun getSubscriptionsOnce(followerId: Int): List<UserEntity>
+
     @Transaction
     suspend fun replaceSubscriptions(
         followerId: Int,

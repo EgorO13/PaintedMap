@@ -17,9 +17,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +49,7 @@ import com.paintedmap.data.remote.mock.LocalMockServer
 import com.paintedmap.data.remote.network.NowTokenProvider
 import com.paintedmap.data.remote.network.createHttpClient
 import com.paintedmap.data.repository.UserRepo
+import com.paintedmap.data.worker.AuthorUpdatesWorker
 import com.paintedmap.domain.model.AppSettings
 import com.paintedmap.domain.model.AppThemeMode
 import com.paintedmap.domain.repository.SettingsRepository
@@ -65,6 +68,8 @@ import kotlinx.serialization.serializer
 
 class MainActivity : ComponentActivity() {
 
+    private var latestIntent by mutableStateOf<Intent?>(null)
+
     private val profileDeepLinkMatcher = UriDeepLinkMatcher(
         uriPattern = "paintedmap://user/{userId}".toUri(),
         serializer = serializer<ScreenKey.Profile>()
@@ -75,6 +80,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        latestIntent = intent
+
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
 
         val initialStack: List<NavKey> = if (intent?.data != null) {
             val request = DeepLinkRequest(uri = intent.data)
@@ -96,17 +106,19 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.DARK -> true
             }
-
+            Log.d("Theme", "Тема: $isDark")
             PaintedMapTheme(darkTheme = isDark) {
                 val backStack = rememberNavBackStack(*initialStack.toTypedArray())
 
-                LaunchedEffect(intent) {
-                    if (intent?.data != null) {
-                        val newRequest = DeepLinkRequest(uri = intent.data)
+                LaunchedEffect(latestIntent) {
+                    val dataUri = latestIntent?.data
+                    if (dataUri != null) {
+                        val newRequest = DeepLinkRequest(uri = dataUri)
                         profileDeepLinkMatcher.match(newRequest)?.backStack?.let { newStack ->
                             backStack.clear()
                             backStack.addAll(newStack)
                         }
+                        latestIntent = null
                     }
                 }
                 PaintedMapApp(
@@ -145,6 +157,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        latestIntent = intent
     }
 }
 
@@ -196,6 +209,13 @@ private fun PaintedMapApp(
             CircularProgressIndicator()
         }
         return
+    }
+
+    LaunchedEffect(baseUrl) {
+        AuthorUpdatesWorker.schedulePeriodic(
+            context = context,
+            baseUrl = baseUrl.toString()
+        )
     }
 
     val userRepository: UserRepository = remember(baseUrl) {
@@ -255,6 +275,7 @@ private fun PaintedMapApp(
                         backStack.removeLastOrNull()
                         savedProfileIds.removeLastOrNull()
                     } else {
+                        backStack.clear()
                         backStack.clear()
                         backStack.add(ScreenKey.Map)
                     }

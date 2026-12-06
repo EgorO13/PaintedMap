@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 enum class MockServerMode {
     NORMAL,
@@ -204,10 +205,26 @@ class LocalMockServer {
 
     suspend fun startAndGetUrl(): Url = withContext(Dispatchers.IO) {
         server.start()
+        autoRegionJob?.cancel()
+        autoRegionJob = serverScope.launch {
+            val allRegionIds = com.paintedmap.data.RussiaRegions.map { it.id }
+            while (true) {
+                kotlinx.coroutines.delay(300_000L) // 5 мин
+                val mainUser = users.find { it.id == 1 } ?: continue
+                val candidates = users.filter { it.id in mainUser.following }
+                val author = candidates.randomOrNull() ?: continue
+                val available = allRegionIds.filterNot { it in author.visitedRegions }
+                val newRegion = available.randomOrNull()
+                if (newRegion != null) {
+                    author.visitedRegions.add(newRegion)
+                }
+            }
+        }
         Url(server.url("/").toString())
     }
 
     suspend fun stop() = withContext(Dispatchers.IO) {
+        autoRegionJob?.cancel()
         runCatching { server.shutdown() }
     }
 
@@ -229,4 +246,10 @@ class LocalMockServer {
             .addHeader("Content-Type", "application/json")
             .setBodyDelay(350, TimeUnit.MILLISECONDS)
             .setBody(body)
+
+    private val serverScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
+    )
+
+    private var autoRegionJob: kotlinx.coroutines.Job? = null
 }
