@@ -7,14 +7,16 @@ import com.paintedmap.data.remote.network.httpFailure
 import io.ktor.client.call.body
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.delay
 import java.io.IOException
+import javax.inject.Inject
+import kotlinx.coroutines.delay
 
-class RemoteUserDataSource(
-    private val api: UserApiService,
-    private val maxGetRetries: Int = 2,
-    private val retryDelay: Long = 300L,
+class RemoteUserDataSource @Inject constructor(
+    private val api: UserApiService
 ) {
+    private val maxGetRetries: Int = 2
+    private val retryDelay: Long = 300L
+
     private companion object {
         val RETRYABLE_STATUS_CODES = setOf(502, 503, 504)
     }

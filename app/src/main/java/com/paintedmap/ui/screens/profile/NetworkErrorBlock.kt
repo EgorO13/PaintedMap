@@ -13,8 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import com.paintedmap.domain.model.NetworkError
-import com.paintedmap.ui.theme.Dimens
-
+import com.paintedmap.core.ui.Dimens
 
 @Composable
 fun NetworkErrorBlock(

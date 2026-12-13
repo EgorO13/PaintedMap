@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.paintedmap.ui.screens.map.MapAction
-import com.paintedmap.ui.theme.Dimens
+import com.paintedmap.core.ui.Dimens
 import kotlin.math.roundToInt
 
 @Composable

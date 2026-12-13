@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.paintedmap.ui.components.ActionButton
-import com.paintedmap.ui.components.GlassPanel
+import com.paintedmap.core.ui.GlassPanel
 
 @Composable
 fun EmptyScreen(onEmptyClick: () -> Unit) {

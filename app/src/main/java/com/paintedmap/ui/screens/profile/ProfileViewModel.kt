@@ -2,6 +2,7 @@ package com.paintedmap.ui.screens.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.paintedmap.core.model.SettingsRepository
 import com.paintedmap.data.RussiaRegions
 import com.paintedmap.domain.model.LoadResult
 import com.paintedmap.domain.model.NetworkError
@@ -19,14 +20,24 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+
 
 @OptIn(FlowPreview::class)
-class ProfileViewModel(
-    private val userId: Int,
-    private val currentUserId: Int = 1,
+@HiltViewModel(assistedFactory = ProfileViewModel.Factory::class)
+class ProfileViewModel @AssistedInject constructor(
+    @Assisted private val userId: Int,
     private val userRepository: UserRepository,
-    private val settingsRepository: com.paintedmap.domain.repository.SettingsRepository,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(userId: Int): ProfileViewModel
+    }
+    private val currentUserId: Int = 1
     private val isOwnProfile = userId == currentUserId
     private val searchQuery = MutableStateFlow("")
     private val _uiState = MutableStateFlow(

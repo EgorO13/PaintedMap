@@ -1,4 +1,4 @@
-package com.paintedmap.ui.components
+package com.paintedmap.core.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import com.paintedmap.ui.theme.Dimens
 
 @Composable
 fun GlassPanel(

@@ -5,22 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,44 +30,23 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.paintedmap.data.RussiaMap
 import com.paintedmap.domain.model.userMessage
-import com.paintedmap.domain.repository.UserRepository
-import com.paintedmap.ui.components.GlassPanel
 import com.paintedmap.ui.components.SearchBar
-import com.paintedmap.ui.theme.Dimens
-
+import com.paintedmap.core.ui.Dimens
+import com.paintedmap.core.ui.GlassPanel
 @Composable
 fun ProfileScreenContainer(
     userId: Int,
-    currentUserId: Int = 1,
     innerPadding: PaddingValues,
-    userRepository: UserRepository,
-    settingsRepository: com.paintedmap.domain.repository.SettingsRepository,
     onAuthorNavigate: (Int) -> Unit
 ) {
-    val viewModel: ProfileViewModel = viewModel(
+    val viewModel = hiltViewModel<ProfileViewModel, ProfileViewModel.Factory>(
         key = userId.toString(),
-        factory = viewModelFactory {
-            initializer {
-                ProfileViewModel(
-                    userId = userId,
-                    currentUserId = currentUserId,
-                    userRepository = userRepository,
-                    settingsRepository = settingsRepository
-                )
-            }
-        }
+        creationCallback = { factory -> factory.create(userId) }
     )
-
-    LaunchedEffect(userId) {
-        viewModel.onAction(ProfileAction.Refresh)
-    }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -310,8 +285,6 @@ private fun OtherUserProfileContent(
             ProfileBar(state)
         }
 
-        Spacer(modifier = Modifier.height(Dimens.sm))
-
         RussiaMap(
             modifier = Modifier
                 .fillMaxWidth()
@@ -321,8 +294,6 @@ private fun OtherUserProfileContent(
             fillColor = state.fillColor,
             circuitColor = state.circuitColor
         )
-
-        Spacer(modifier = Modifier.height(Dimens.sm))
 
         GlassPanel(
             modifier = Modifier

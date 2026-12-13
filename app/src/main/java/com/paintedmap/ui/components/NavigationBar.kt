@@ -20,7 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.paintedmap.ScreenKey
-import com.paintedmap.ui.theme.Dimens
+import com.paintedmap.core.ui.Dimens
+import com.paintedmap.core.ui.GlassPanel
 
 @Composable
 fun NavigationContent(

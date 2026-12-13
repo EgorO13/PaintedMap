@@ -29,7 +29,6 @@ fun interface TokenProvider { // при входе в аакаунт выдае�
     fun currentToken(): String?
 }
 
-
 class NowTokenProvider( // потом токен будет храниться на сервере
     @Volatile private var token: String? = null
 ) : TokenProvider {

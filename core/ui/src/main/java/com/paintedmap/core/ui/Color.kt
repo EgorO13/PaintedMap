@@ -1,4 +1,4 @@
-package com.paintedmap.ui.theme
+package com.paintedmap.core.ui
 
 import androidx.compose.ui.graphics.Color
 

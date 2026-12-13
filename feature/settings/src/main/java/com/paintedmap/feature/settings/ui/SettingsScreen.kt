@@ -1,4 +1,4 @@
-package com.paintedmap.ui.screens.settings
+package com.paintedmap.feature.settings.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -40,17 +40,13 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.paintedmap.domain.model.AppThemeMode
-import com.paintedmap.domain.repository.SettingsRepository
-import com.paintedmap.domain.repository.UserRepository
-import com.paintedmap.ui.components.GlassPanel
-import com.paintedmap.ui.theme.Dimens
-import com.paintedmap.ui.theme.onSurfaceDark
-import com.paintedmap.ui.theme.onSurfaceLight
+import com.paintedmap.core.model.AppThemeMode
+import com.paintedmap.core.ui.Dimens
+import com.paintedmap.core.ui.GlassPanel
+import com.paintedmap.core.ui.onSurfaceDark
+import com.paintedmap.core.ui.onSurfaceLight
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -58,25 +54,12 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+
 @Composable
 fun SettingsScreenContainer(
     innerPadding: PaddingValues,
-    settingsRepository: SettingsRepository,
-    userRepository: UserRepository,
-    onLogout: () -> Unit
+    viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val viewModel: SettingsViewModel = viewModel(
-        factory = viewModelFactory {
-            initializer {
-                SettingsViewModel(
-                    settingsRepository = settingsRepository,
-                    userRepository = userRepository,
-                    onLogoutSuccess = onLogout
-                )
-            }
-        }
-    )
-
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     SettingsScreen(
@@ -191,28 +174,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        GlassPanel(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clickable { onAction(SettingsAction.LogoutClicked) },
-            color = MaterialTheme.colorScheme.error,
-            shape = MaterialTheme.shapes.medium
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Выйти из аккаунта",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onError
-                )
             }
         }
     }

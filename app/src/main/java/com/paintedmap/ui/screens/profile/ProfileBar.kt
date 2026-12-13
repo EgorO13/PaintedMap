@@ -20,8 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.paintedmap.ui.components.ActionButton
-import com.paintedmap.ui.theme.Dimens
-
+import com.paintedmap.core.ui.Dimens
 @Composable
 fun ProfileBar(state: ProfileUiState) {
     val context = LocalContext.current

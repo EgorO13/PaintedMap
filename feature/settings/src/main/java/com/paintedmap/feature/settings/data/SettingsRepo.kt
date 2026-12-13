@@ -1,4 +1,4 @@
-package com.paintedmap.data.datastore
+package com.paintedmap.feature.settings.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -7,16 +7,17 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.paintedmap.domain.model.AppSettings
-import com.paintedmap.domain.model.AppThemeMode
-import com.paintedmap.domain.repository.SettingsRepository
+import com.paintedmap.core.model.AppSettings
+import com.paintedmap.core.model.AppThemeMode
+import com.paintedmap.core.model.SettingsRepository
+import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "app_settings")
+val Context.settingsRepo: DataStore<Preferences> by preferencesDataStore(name = "app_settings")
 
-class SettingsDataStore(
+class SettingsRepo @Inject constructor(
     private val dataStore: DataStore<Preferences>
 ) : SettingsRepository {
 
@@ -33,8 +34,8 @@ class SettingsDataStore(
 
         AppSettings(
             themeMode = themeMode,
-            mapFillColorArgb = prefs[Keys.MAP_FILL_COLOR] ?: 0xFF1976D2,
-            mapCircuitColorArgb = prefs[Keys.MAP_CIRCUIT_COLOR] ?: 0xFFD32F2F
+            mapFillColorArgb = prefs[Keys.MAP_FILL_COLOR] ?: 0xFF91F1FF,
+            mapCircuitColorArgb = prefs[Keys.MAP_CIRCUIT_COLOR] ?: 0xFF000000
         )
     }
 

@@ -1,6 +1,7 @@
 package com.paintedmap.data.repository
 
 import androidx.room.withTransaction
+import com.paintedmap.core.model.SettingsRepository
 import com.paintedmap.data.local.AppDatabase
 import com.paintedmap.data.local.SubscriptionEntity
 import com.paintedmap.data.local.SyncStatus
@@ -17,10 +18,11 @@ import com.paintedmap.domain.model.LoadResult
 import com.paintedmap.domain.model.NetworkError
 import com.paintedmap.domain.model.User
 import com.paintedmap.domain.model.UserPage
-import com.paintedmap.domain.repository.SettingsRepository
 import com.paintedmap.domain.repository.UserRepository
 import io.ktor.client.call.NoTransformationFoundException
 import io.ktor.serialization.ContentConvertException
+import java.io.IOException
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -28,16 +30,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.SerializationException
-import java.io.IOException
 
-class UserRepo(
+class UserRepo @Inject constructor(
     private val database: AppDatabase,
     private val dao: UserDao,
     private val remote: RemoteUserDataSource,
-    private val settings: SettingsRepository,
-    private val cacheTtlMillis: Long = 5 * 60 * 1000L
+    private val settings: SettingsRepository
 ) : UserRepository {
-
+    private val cacheTtlMillis: Long = 5 * 60 * 1000L
     private val isOfflineFlow = MutableStateFlow(false)
     private val staleKeysFlow = MutableStateFlow<Set<String>>(emptySet())
 

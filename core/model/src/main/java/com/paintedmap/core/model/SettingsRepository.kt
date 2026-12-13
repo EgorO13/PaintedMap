@@ -1,7 +1,5 @@
-package com.paintedmap.domain.repository
+package com.paintedmap.core.model
 
-import com.paintedmap.domain.model.AppSettings
-import com.paintedmap.domain.model.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 
 interface SettingsRepository {

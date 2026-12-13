@@ -1,19 +1,19 @@
-package com.paintedmap.ui.screens.settings
+package com.paintedmap.feature.settings.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.paintedmap.domain.repository.SettingsRepository
-import com.paintedmap.domain.repository.UserRepository
+import com.paintedmap.core.model.SettingsRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class SettingsViewModel(
-    private val settingsRepository: SettingsRepository,
-    private val userRepository: UserRepository,
-    private val onLogoutSuccess: () -> Unit
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     val uiState: StateFlow<SettingsUiState> = settingsRepository.settings
@@ -41,13 +41,6 @@ class SettingsViewModel(
             is SettingsAction.CircuitColorSelected -> {
                 viewModelScope.launch {
                     settingsRepository.setMapCircuitColor(action.colorArgb)
-                }
-            }
-            SettingsAction.LogoutClicked -> {
-                viewModelScope.launch {
-                    userRepository.clearCache()
-                    settingsRepository.clearAll()
-                    onLogoutSuccess()
                 }
             }
         }

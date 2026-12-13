@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,14 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.paintedmap.data.RegionEntry
 import com.paintedmap.ui.screens.map.MapAction
 import com.paintedmap.ui.screens.map.MapUiState
 import com.paintedmap.ui.screens.map.RegionsListState
-import com.paintedmap.ui.theme.Dimens
+import com.paintedmap.core.ui.Dimens
+import com.paintedmap.core.ui.GlassPanel
 
 @Composable
 fun AddRegionBar(

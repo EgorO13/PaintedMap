@@ -19,38 +19,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.paintedmap.data.RussiaMap
-import com.paintedmap.domain.repository.SettingsRepository
-import com.paintedmap.domain.repository.UserRepository
 import com.paintedmap.ui.components.AddRegionBar
 import com.paintedmap.ui.components.AddRegionDialog
-import com.paintedmap.ui.components.GlassPanel
 import com.paintedmap.ui.components.StatisticsContent
-import com.paintedmap.ui.theme.Dimens
+import com.paintedmap.core.ui.Dimens
+import com.paintedmap.core.ui.GlassPanel
 
 @Composable
 fun MapScreenContainer(
     innerPadding: PaddingValues,
-    userRepository: UserRepository,
-    settingsRepository: SettingsRepository
+    viewModel: MapViewModel = hiltViewModel()
 ) {
-    val viewModel: MapViewModel = viewModel(
-        factory = viewModelFactory {
-            initializer {
-                MapViewModel(
-                    userRepository = userRepository,
-                    settingsRepository = settingsRepository
-                )
-            }
-        }
-    )
-
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-
     MapScreen(
         innerPadding = innerPadding,
         state = state,

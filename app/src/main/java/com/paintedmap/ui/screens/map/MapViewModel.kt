@@ -5,10 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.paintedmap.data.RegionEntry
 import com.paintedmap.data.RussiaRegions
-import com.paintedmap.domain.model.AppSettings
-import com.paintedmap.domain.model.CachedData
-import com.paintedmap.domain.repository.SettingsRepository
 import com.paintedmap.domain.repository.UserRepository
+import com.paintedmap.domain.usecase.MapData
+import com.paintedmap.domain.usecase.SettingsForMapUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import jakarta.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,9 +21,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class MapViewModel(
+@HiltViewModel
+class MapViewModel @Inject constructor(
     private val userRepository: UserRepository,
-    private val settingsRepository: SettingsRepository
+    settingsForMapUseCase: SettingsForMapUseCase
 ) : ViewModel() {
     private val showRegions = MutableStateFlow(false)
     private val showRegionCircuit = MutableStateFlow<RegionEntry?>(null)
@@ -44,17 +46,17 @@ class MapViewModel(
         searchQuery,
         showDialog,
         addRegion,
-        userRepository.observeUserRegions(userId = 1),
-        settingsRepository.settings
+        settingsForMapUseCase(userId = 1)
     ) { params ->
         val showRegs = params[0] as Boolean
         val circuitReg = params[1] as RegionEntry?
         val query = params[2] as String
         val dialog = params[3] as Boolean
         val selRegion = params[4] as RegionEntry?
-        @Suppress("UNCHECKED_CAST")
-        val cachedRegions = params[5] as CachedData<Set<String>>
-        val appSettings = params[6] as AppSettings
+        val mapData = params[5] as MapData
+
+        val cachedRegions = mapData.visitedRegions
+        val appSettings = mapData.settings
 
         val regions = RussiaRegions.filter { it.id in cachedRegions.data }.toSet()
         val filtered = RussiaRegions.filter {
