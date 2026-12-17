@@ -21,12 +21,19 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.atan2
 
 private const val GLOBE_RADIUS_FACTOR = 0.52f
 private const val GLOBE_OFFSET_X_FACTOR = 0.0f
@@ -54,13 +61,16 @@ private data class Region(
     val id: String,
     val fullName: String,
     val polygons: List<List<List<GeoPoint>>>,
-    val centerLongitude: Double
+    val centerLongitude: Double,
+    val centerLatitude: Double,
+    val spanDegrees: Double
 )
 
 @Composable
 fun RussiaMap(
     modifier: Modifier = Modifier,
     visitedRegions: Set<RegionEntry> = emptySet(),
+    regionPhotos: Map<String, String> = emptyMap(),
     fillColor: Color = Color.Blue,
     circuitColor: Color = Color.Red,
     circuitedRegion: RegionEntry? = null
@@ -73,6 +83,20 @@ fun RussiaMap(
         visitedRegions.map { it.name.lowercase().trim() }.toSet()
     }
 
+    val bitmapsByName = remember(regionPhotos) {
+        val result = mutableMapOf<String, ImageBitmap>()
+        for ((regionId, path) in regionPhotos) {
+            val entry = RussiaRegions.find { it.id == regionId } ?: continue
+            val bitmap = runCatching {
+                BitmapFactory.decodeFile(path)?.asImageBitmap()
+            }.getOrNull()
+            if (bitmap != null) {
+                result[entry.name.lowercase().trim()] = bitmap
+            }
+        }
+        result
+    }
+
     RussiaGlobeMap(
         regions = regions,
         modifier = modifier.pointerInput(Unit) {
@@ -82,6 +106,7 @@ fun RussiaMap(
             }
         },
         visitedIds = visitedNames,
+        bitmapsByName = bitmapsByName,
         visitedColor = fillColor,
         circuitedStrokeColor = circuitColor,
         globeLongitude = GLOBE_LON,
@@ -96,6 +121,7 @@ private fun RussiaGlobeMap(
     regions: List<Region>,
     modifier: Modifier,
     visitedIds: Set<String>,
+    bitmapsByName: Map<String, ImageBitmap>,
     visitedColor: Color,
     circuitedStrokeColor: Color,
     globeLongitude: Double,
@@ -162,15 +188,57 @@ private fun RussiaGlobeMap(
                 if (!hasVisiblePoint) continue
 
                 val currentRegionName = region.fullName.lowercase().trim()
-
                 val isVisited = visitedIds.contains(currentRegionName)
                 val isCircuited = currentRegionName == (circuitedRegion?.name?.lowercase()?.trim() ?: "")
+                val regionBitmap = if (isVisited) bitmapsByName[currentRegionName] else null
 
                 val regionFillColor = if (isVisited) visitedColor else Color.LightGray
                 val regionStrokeColor = if (isCircuited) circuitedStrokeColor else Color.DarkGray
                 val strokeWeight = if (isCircuited) 5f else 1f
 
-                drawPath(path = path, color = regionFillColor)
+                if (regionBitmap != null) {
+                    val centerProj = projectToSphere(
+                        point = GeoPoint(region.centerLongitude, region.centerLatitude),
+                        globeLongitude = currentLongitude,
+                        globeLatitude = globeLatitude
+                    )
+                    val northProj = projectToSphere(
+                        point = GeoPoint(region.centerLongitude, region.centerLatitude + 1.0),
+                        globeLongitude = currentLongitude,
+                        globeLatitude = globeLatitude
+                    )
+
+                    val centerX = globeCenterX + centerProj.x * globeRadius * MAP_SCALE
+                    val centerY = globeCenterY + centerProj.y * globeRadius * MAP_SCALE * MAP_VERTICAL_STRETCH
+
+                    val dx = (northProj.x - centerProj.x) * MAP_SCALE
+                    val dy = (northProj.y - centerProj.y) * MAP_SCALE * MAP_VERTICAL_STRETCH
+                    val meridianAngle = Math.toDegrees(atan2(dx.toDouble(), -dy.toDouble())).toFloat()
+
+                    val fixedSizePx = (Math.toRadians(region.spanDegrees) * globeRadius * MAP_SCALE * 1.15).toFloat()
+                    val scale = max(
+                        fixedSizePx / regionBitmap.width,
+                        fixedSizePx / regionBitmap.height
+                    )
+
+                    val scaledWidth = (regionBitmap.width * scale).toInt()
+                    val scaledHeight = (regionBitmap.height * scale).toInt()
+                    val offsetX = (centerX - scaledWidth / 2f).toInt()
+                    val offsetY = (centerY - scaledHeight / 2f).toInt()
+
+                    clipPath(path) {
+                        rotate(degrees = meridianAngle, pivot = androidx.compose.ui.geometry.Offset(centerX, centerY)) {
+                            drawImage(
+                                image = regionBitmap,
+                                dstOffset = IntOffset(offsetX, offsetY),
+                                dstSize = IntSize(scaledWidth, scaledHeight)
+                            )
+                        }
+                    }
+                } else {
+                    drawPath(path = path, color = regionFillColor)
+                }
+
                 drawPath(path = path, color = regionStrokeColor, style = Stroke(width = strokeWeight))
             }
         }
@@ -222,19 +290,41 @@ private fun loadRegions(context: Context): List<Region> {
         }
 
         if (polygons.isEmpty()) continue
+
+        var minLon = Double.POSITIVE_INFINITY
+        var maxLon = Double.NEGATIVE_INFINITY
+        var minLat = Double.POSITIVE_INFINITY
+        var maxLat = Double.NEGATIVE_INFINITY
+
+        for (polygon in polygons) {
+            for (ring in polygon) {
+                for (point in ring) {
+                    minLon = min(minLon, point.longitude)
+                    maxLon = max(maxLon, point.longitude)
+                    minLat = min(minLat, point.latitude)
+                    maxLat = max(maxLat, point.latitude)
+                }
+            }
+        }
+
+        val centerLat = (minLat + maxLat) / 2.0
+        val latSpan = maxLat - minLat
+        val lonSpan = (maxLon - minLon) * cos(Math.toRadians(centerLat))
+
         result.add(
             Region(
                 id = regionId,
                 fullName = fullName,
                 polygons = polygons,
-                centerLongitude = calculateCenterLongitude(polygons)
+                centerLongitude = (minLon + maxLon) / 2.0,
+                centerLatitude = centerLat,
+                spanDegrees = max(latSpan, lonSpan).coerceAtLeast(2.0)
             )
         )
     }
 
     return result
 }
-
 
 private fun calculateCenterLongitude(polygons: List<List<List<GeoPoint>>>): Double {
     var minLongitude = Double.POSITIVE_INFINITY

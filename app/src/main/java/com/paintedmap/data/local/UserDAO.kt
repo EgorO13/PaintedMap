@@ -8,6 +8,16 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface UserDao {
+    @Query(
+        """
+        SELECT * FROM visited_regions 
+        WHERE userId = :userId AND syncStatus != 'PENDING_DELETE'
+        """
+    )
+    fun observeVisitedRegions(userId: Int): Flow<List<VisitedRegionEntity>>
+
+    @Query("SELECT * FROM visited_regions WHERE userId = :userId")
+    suspend fun getVisitedRegionsOnce(userId: Int): List<VisitedRegionEntity>
 
     @Query("SELECT * FROM users WHERE id = :userId")
     fun observeUser(userId: Int): Flow<UserEntity?>

@@ -1,5 +1,8 @@
 package com.paintedmap.ui.screens.map
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,12 @@ fun MapScreen(
     state: MapUiState,
     onAction: (MapAction) -> Unit
 ) {
+    val photoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        onAction(MapAction.PhotoSelected(uri))
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         RussiaMap(
             modifier = Modifier
@@ -54,6 +63,7 @@ fun MapScreen(
                 .fillMaxHeight(0.45f)
                 .padding(horizontal = Dimens.sm),
             visitedRegions = state.userRegionsSet,
+            regionPhotos = state.regionPhotos,
             circuitedRegion = state.selectedRegionForCircuit,
             fillColor = state.fillColor,
             circuitColor = state.circuitColor
@@ -116,6 +126,15 @@ fun MapScreen(
             if (state.showAddRegionDialog && state.selectedRegionForAdd != null) {
                 AddRegionDialog(
                     region = state.selectedRegionForAdd,
+                    selectedPhotoUri = state.selectedPhotoUri,
+                    onPickPhotoClick = {
+                        photoLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onClearPhotoClick = {
+                        onAction(MapAction.ClearSelectedPhoto)
+                    },
                     onDismiss = { onAction(MapAction.DismissDialog) },
                     onConfirm = { onAction(MapAction.ConfirmDialog(state.selectedRegionForAdd)) }
                 )

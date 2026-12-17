@@ -1,5 +1,7 @@
 package com.paintedmap.ui.components
 
+import PickPhoto
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,12 +166,22 @@ fun AddRegionBar(
 @Composable
 fun AddRegionDialog(
     region: RegionEntry,
+    selectedPhotoUri: Uri?,
+    onPickPhotoClick: () -> Unit,
+    onClearPhotoClick: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = "Добавление поездки: ${region.name}") },
+        text = {
+            PickPhoto(
+                selectedPhotoUri = selectedPhotoUri,
+                onPickPhotoClick = onPickPhotoClick,
+                onClearPhotoClick = onClearPhotoClick
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(

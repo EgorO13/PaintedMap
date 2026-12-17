@@ -71,6 +71,7 @@ data class SubscriptionEntity(
 data class VisitedRegionEntity(
     val userId: Int,
     val regionId: String,
+    val photoPath: String? = null,
     val syncStatus: SyncStatus = SyncStatus.SYNCED
 )
 

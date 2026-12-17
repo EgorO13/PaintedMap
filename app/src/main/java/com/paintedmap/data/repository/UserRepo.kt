@@ -1,5 +1,6 @@
 package com.paintedmap.data.repository
 
+import android.net.Uri
 import androidx.room.withTransaction
 import com.paintedmap.core.model.SettingsRepository
 import com.paintedmap.data.local.AppDatabase
@@ -29,13 +30,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 
 class UserRepo @Inject constructor(
     private val database: AppDatabase,
     private val dao: UserDao,
     private val remote: RemoteUserDataSource,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val photoRepo: RegionPhotoRepo
 ) : UserRepository {
     private val cacheTtlMillis: Long = 5 * 60 * 1000L
     private val isOfflineFlow = MutableStateFlow(false)
@@ -83,6 +86,13 @@ class UserRepo @Inject constructor(
                 isStale = "regions_$userId" in staleKeys,
                 isOffline = offline
             )
+        }
+
+    override fun observeUserRegionPhotos(userId: Int): Flow<Map<String, String>> =
+        dao.observeVisitedRegions(userId).map { list ->
+            list.mapNotNull { entity ->
+                entity.photoPath?.let { path -> entity.regionId to path }
+            }.toMap()
         }
 
     override suspend fun refreshUser(userId: Int, force: Boolean): LoadResult<Unit> {
@@ -140,7 +150,8 @@ class UserRepo @Inject constructor(
         val now = System.currentTimeMillis()
         if (!force) {
             val lastSync = settings.getLastSyncTime(key)
-            if (lastSync > 0L && now - lastSync < cacheTtlMillis) {
+            val isFresh = lastSync > 0L && (now - lastSync) in 0 until cacheTtlMillis
+            if (isFresh) {
                 return LoadResult.Success(Unit)
             }
         }
@@ -149,11 +160,16 @@ class UserRepo @Inject constructor(
                 val ownerDto = remote.getUserById(userId)
                 dao.upsertUser(ownerDto.toEntity(now))
             }
+            val existingPhotos = dao.getVisitedRegionsOnce(userId)
+                .mapNotNull { entity -> entity.photoPath?.let { entity.regionId to it } }
+                .toMap()
+
             val remoteIds = remote.getUserRegions(userId)
             val regionEntities = remoteIds.map { regionId ->
                 VisitedRegionEntity(
                     userId = userId,
                     regionId = regionId,
+                    photoPath = existingPhotos[regionId],
                     syncStatus = SyncStatus.SYNCED
                 )
             }
@@ -208,17 +224,35 @@ class UserRepo @Inject constructor(
         return result
     }
 
-    override suspend fun addUserRegion(userId: Int, regionId: String): LoadResult<Unit> {
+    override suspend fun addUserRegion(
+        userId: Int,
+        regionId: String,
+        photoUri: Uri?
+    ): LoadResult<Unit> {
+        val savedPhotoPath = photoUri?.let { uri ->
+            photoRepo.saveRegionPhoto(userId, regionId, uri)
+        }
+
         database.withTransaction {
             dao.upsertVisitedRegion(
-                VisitedRegionEntity(userId, regionId, SyncStatus.PENDING_ADD)
+                VisitedRegionEntity(
+                    userId = userId,
+                    regionId = regionId,
+                    photoPath = savedPhotoPath,
+                    syncStatus = SyncStatus.PENDING_ADD
+                )
             )
             dao.updateRegionsCount(userId, 1)
         }
         val result = safeCall { remote.addUserRegion(userId, regionId) }
         if (result is LoadResult.Success) {
             dao.upsertVisitedRegion(
-                VisitedRegionEntity(userId, regionId, SyncStatus.SYNCED)
+                VisitedRegionEntity(
+                    userId = userId,
+                    regionId = regionId,
+                    photoPath = savedPhotoPath,
+                    syncStatus = SyncStatus.SYNCED
+                )
             )
             isOfflineFlow.value = false
         } else if (result is LoadResult.Failure && result.error == NetworkError.Unavailable) {
@@ -231,7 +265,11 @@ class UserRepo @Inject constructor(
     override suspend fun removeUserRegion(userId: Int, regionId: String): LoadResult<Unit> {
         database.withTransaction {
             dao.upsertVisitedRegion(
-                VisitedRegionEntity(userId, regionId, SyncStatus.PENDING_DELETE)
+                VisitedRegionEntity(
+                    userId = userId,
+                    regionId = regionId,
+                    syncStatus = SyncStatus.PENDING_DELETE
+                )
             )
             dao.updateRegionsCount(userId, -1)
         }

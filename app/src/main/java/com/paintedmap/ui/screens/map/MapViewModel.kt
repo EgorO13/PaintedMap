@@ -1,5 +1,6 @@
 package com.paintedmap.ui.screens.map
 
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +32,7 @@ class MapViewModel @Inject constructor(
     private val addRegion = MutableStateFlow<RegionEntry?>(null)
     private val showDialog = MutableStateFlow(false)
     private val searchQuery = MutableStateFlow("")
+    private val selectedPhotoUri = MutableStateFlow<Uri?>(null)
     private var circuitJob: Job? = null
 
     init {
@@ -46,14 +48,18 @@ class MapViewModel @Inject constructor(
         searchQuery,
         showDialog,
         addRegion,
-        settingsForMapUseCase(userId = 1)
+        selectedPhotoUri,
+        settingsForMapUseCase(userId = 1),
+        userRepository.observeUserRegionPhotos(userId = 1)
     ) { params ->
         val showRegs = params[0] as Boolean
         val circuitReg = params[1] as RegionEntry?
         val query = params[2] as String
         val dialog = params[3] as Boolean
         val selRegion = params[4] as RegionEntry?
-        val mapData = params[5] as MapData
+        val photoUri = params[5] as Uri?
+        val mapData = params[6] as MapData
+        val photosMap = params[7] as Map<String, String>
 
         val cachedRegions = mapData.visitedRegions
         val appSettings = mapData.settings
@@ -77,6 +83,8 @@ class MapViewModel @Inject constructor(
             userRegionsSet = regions,
             showAddRegionDialog = dialog,
             selectedRegionForAdd = selRegion,
+            selectedPhotoUri = photoUri,
+            regionPhotos = photosMap,
             isStale = cachedRegions.isStale,
             isOffline = cachedRegions.isOffline,
             fillColor = Color(appSettings.mapFillColorArgb),
@@ -89,6 +97,7 @@ class MapViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = MapUiState()
         )
+
 
     fun onAction(action: MapAction) {
         when (action) {
@@ -106,13 +115,28 @@ class MapViewModel @Inject constructor(
                 addRegion.value = action.region
                 showDialog.value = true
             }
+            is MapAction.PhotoSelected -> {
+                if (action.uri != null) {
+                    selectedPhotoUri.value = action.uri
+                }
+            }
+            MapAction.ClearSelectedPhoto -> {
+                selectedPhotoUri.value = null
+            }
             MapAction.DismissDialog -> {
                 showDialog.value = false
                 addRegion.value = null
+                selectedPhotoUri.value = null
             }
             is MapAction.ConfirmDialog -> {
+                val photoToSave = selectedPhotoUri.value
                 viewModelScope.launch {
-                    userRepository.addUserRegion(userId = 1, regionId = action.region.id)
+                    userRepository.addUserRegion(
+                        userId = 1,
+                        regionId = action.region.id,
+                        photoUri = photoToSave
+                    )
+                    selectedPhotoUri.value = null
                     showDialog.value = false
                     addRegion.value = null
                 }

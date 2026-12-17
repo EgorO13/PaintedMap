@@ -6,11 +6,9 @@ data class VisitedRegions(
     fun add(userId: Int, regionId: String) {
         visited.getOrPut(userId) { mutableSetOf() }.add(regionId)
     }
-
     fun remove(userId: Int, regionId: String) {
         visited[userId]?.remove(regionId)
     }
-
     fun getRegionsForUser(userId: Int): Set<String> {
         return visited[userId]?.toSet() ?: emptySet()
     }
