@@ -24,4 +24,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "PaintedMap"
 include(":app")
- 
+include(":core:model")
+include(":core:ui")
+include(":feature:settings")
